@@ -153,13 +153,17 @@ async function hmac(msg){
   const k = await crypto.subtle.importKey('raw', enc.encode(KEY), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
   return hex(await crypto.subtle.sign('HMAC', k, enc.encode(msg)));
 }
-// AST 정규화 흉내: 주석 → 문자열 → 이름 → 공백 순으로 지워 '구조'만 남긴다
+// AST 정규화 흉내: 문자열·주석 → 이름 → 공백 순으로 지워 '구조'만 남긴다
+// 문자열과 주석은 앞에서부터 한 번에 읽는다 — 문자열 안의 '#'이나 파이썬의 '//'(몫 나눗셈)를 주석으로 잘못 지우지 않게
 function normalize(code){
   const kw = new Set('def return if elif else not and or in is for while try except finally with as import from class lambda raise pass break continue yield async await None True False function const let var new this'.split(' '));
   const names = new Map();
+  const isPy = /^\s*(def|class|import|from)\s/m.test(code);
+  const lit = isPy
+    ? /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|#.*$/gm
+    : /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/.*$/gm;
   return code
-    .replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/.*$/gm,'').replace(/#.*$/gm,'')
-    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,'"s"')
+    .replace(lit, (m, str) => str ? '"s"' : '')
     .replace(/[A-Za-z_]\w*/g, w => kw.has(w) ? w : (names.has(w) ? names.get(w) : (names.set(w,'v'+names.size), names.get(w))))
     .replace(/\s+/g,'');
 }
